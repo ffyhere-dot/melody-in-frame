@@ -1,31 +1,40 @@
-// Melody in Frame — Show Your SYMPHONY Prelude Notes
+// Melody in Frame — Golden Ascent (Melody No. 043)
 // Renders one 1024x1024 PNG of the "Your Melody" section to /output/entry.png.
 // Pure Node 22 TypeScript, no dependencies, no network, fully deterministic:
 // two runs write byte-identical files.
 //
-// The melody and Melody No. below are the entry's data. They are written as
-// plain constants at the top so a registered personal melody can be swapped
-// in with a one-line edit: replace MELODY_NO and the eight MELODY entries
-// with the notes and Prelude Pass number from symphony-opus.pages.dev.
+// The melody is a singable eight-note phrase in C major. It climbs by step
+// from the tonic to its peak on A5 — the fifth note, the phrase's climax —
+// then falls home to the tonic with a closing fourth leap:
+//   C5 D5 E5 G5 A5 G5 E5 C5
+// The rise is mostly stepwise (C-D-E, then a third to G, a step to A), the
+// fall is a flowing descent (A-G, a third to E, a fourth to C), and the
+// phrase resolves on the tonic. Melody No. 043 is a placeholder until a
+// registered personal melody is swapped in: replace MELODY_NO and the eight
+// MELODY entries with the notes and Prelude Pass number from
+// symphony-opus.pages.dev.
 
 import { deflateSync } from "node:zlib";
 import { mkdirSync, writeFileSync } from "node:fs";
 
-// ---- Entry data (swap for a registered personal melody) ----
-const MELODY_NO = "042";
+// ---- Entry data ----
+const MELODY_NO = "043";
+const MELODY_NAME = "GOLDEN ASCENT";
 const MELODY: { name: string; step: number }[] = [
   { name: "C5", step: 5 },
+  { name: "D5", step: 6 },
   { name: "E5", step: 7 },
   { name: "G5", step: 9 },
   { name: "A5", step: 10 },
   { name: "G5", step: 9 },
   { name: "E5", step: 7 },
-  { name: "D5", step: 6 },
   { name: "C5", step: 5 },
 ];
 // step = diatonic steps above E4 on the treble staff (E4=0 ... C5=5, D5=6,
 // E5=7, F5=8, G5=9, A5=10). All eight notes sit above the middle line, so
-// every stem points down and one beam joins them.
+// every stem points down and the notes beam in two groups of four.
+// The climax is the A5 on note 5 (index 4); it is drawn in gold.
+const PEAK_INDEX = 4;
 
 // ---- Canvas ----
 const W = 1024;
@@ -33,12 +42,13 @@ const H = 1024;
 const px = new Uint8Array(W * H * 3);
 
 type RGB = [number, number, number];
-const PAPER: RGB = [248, 244, 234];
-const INK: RGB = [31, 42, 51];
-const TEAL: RGB = [20, 96, 106];
-const GOLD: RGB = [201, 162, 39];
-const STAFF: RGB = [70, 86, 95];
-const MUTED: RGB = [110, 127, 136];
+const PAPER: RGB = [249, 245, 233];
+const INK: RGB = [30, 40, 48];
+const TEAL: RGB = [18, 92, 102];
+const GOLD: RGB = [198, 158, 36];
+const GOLD_DEEP: RGB = [172, 134, 26];
+const STAFF: RGB = [74, 88, 96];
+const MUTED: RGB = [112, 126, 134];
 
 function setPixel(x: number, y: number, c: RGB): void {
   if (x < 0 || y < 0 || x >= W || y >= H) return;
@@ -105,6 +115,67 @@ function fillEllipse(cx: number, cy: number, rx: number, ry: number, angle: numb
   }
 }
 
+// Outline of an ellipse (or an arc of one, from angle a0 to a1).
+function ellipseOutline(
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  t: number,
+  c: RGB,
+  a0 = 0,
+  a1 = Math.PI * 2,
+): void {
+  const steps = 220;
+  const r = Math.max(1, Math.floor(t / 2));
+  for (let i = 0; i <= steps; i++) {
+    const a = a0 + ((a1 - a0) * i) / steps;
+    const x = Math.round(cx + rx * Math.cos(a));
+    const y = Math.round(cy + ry * Math.sin(a));
+    fillRect(x - r, y - r, t, t, c);
+  }
+}
+
+// Quadratic Bezier curve, plotted as small squares (for the phrase slur
+// and the clef's tail).
+function bezierQuad(
+  x0: number,
+  y0: number,
+  cx: number,
+  cy: number,
+  x1: number,
+  y1: number,
+  t: number,
+  c: RGB,
+): void {
+  const steps = 240;
+  const r = Math.max(1, Math.floor(t / 2));
+  for (let i = 0; i <= steps; i++) {
+    const u = i / steps;
+    const v = 1 - u;
+    const x = Math.round(v * v * x0 + 2 * v * u * cx + u * u * x1);
+    const y = Math.round(v * v * y0 + 2 * v * u * cy + u * u * y1);
+    fillRect(x - r, y - r, t, t, c);
+  }
+}
+
+// A spiral that winds inward (for the treble clef): starts at the bottom
+// of the outer loop and turns inward to 30% of the outer radius.
+function spiral(cx: number, cy: number, rx: number, ry: number, turns: number, t: number, c: RGB): void {
+  const steps = 320;
+  const startA = Math.PI / 2; // start at the bottom
+  const totalA = turns * Math.PI * 2;
+  const r = Math.max(1, Math.floor(t / 2));
+  for (let i = 0; i <= steps; i++) {
+    const f = i / steps;
+    const a = startA + f * totalA;
+    const s = 1 - 0.7 * f;
+    const x = Math.round(cx + rx * s * Math.cos(a));
+    const y = Math.round(cy + ry * s * Math.sin(a));
+    fillRect(x - r, y - r, t, t, c);
+  }
+}
+
 function diamond(cx: number, cy: number, r: number, c: RGB): void {
   for (let dy = -r; dy <= r; dy++) {
     const hw = r - Math.abs(dy);
@@ -112,48 +183,51 @@ function diamond(cx: number, cy: number, r: number, c: RGB): void {
   }
 }
 
-// ---- 5x7 bitmap font (uppercase, digits, . - /) ----
+// ---- 7x9 bitmap font (uppercase, digits, space . - / and middle dot) ----
+// A taller, better-proportioned face than the old 5x7: proper bowls on O C
+// G S, distinct M N W, and digits that read at a glance.
 const FONT: Record<string, string[]> = {
-  A: ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
-  B: ["11110", "10001", "10001", "11110", "10001", "10001", "11110"],
-  C: ["01110", "10001", "10000", "10000", "10000", "10001", "01110"],
-  D: ["11110", "10001", "10001", "10001", "10001", "10001", "11110"],
-  E: ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
-  F: ["11111", "10000", "10000", "11110", "10000", "10000", "10000"],
-  G: ["01110", "10001", "10000", "10111", "10001", "10001", "01111"],
-  H: ["10001", "10001", "10001", "11111", "10001", "10001", "10001"],
-  I: ["01110", "00100", "00100", "00100", "00100", "00100", "01110"],
-  J: ["00111", "00010", "00010", "00010", "00010", "10010", "01100"],
-  K: ["10001", "10010", "10100", "11000", "10100", "10010", "10001"],
-  L: ["10000", "10000", "10000", "10000", "10000", "10000", "11111"],
-  M: ["10001", "11011", "10101", "10101", "10001", "10001", "10001"],
-  N: ["10001", "11001", "10101", "10011", "10001", "10001", "10001"],
-  O: ["01110", "10001", "10001", "10001", "10001", "10001", "01110"],
-  P: ["11110", "10001", "10001", "11110", "10000", "10000", "10000"],
-  Q: ["01110", "10001", "10001", "10001", "10101", "10010", "01101"],
-  R: ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
-  S: ["01111", "10000", "10000", "01110", "00001", "00001", "11110"],
-  T: ["11111", "00100", "00100", "00100", "00100", "00100", "00100"],
-  U: ["10001", "10001", "10001", "10001", "10001", "10001", "01110"],
-  V: ["10001", "10001", "10001", "10001", "10001", "01010", "00100"],
-  W: ["10001", "10001", "10001", "10101", "10101", "11011", "10001"],
-  X: ["10001", "10001", "01010", "00100", "01010", "10001", "10001"],
-  Y: ["10001", "10001", "01010", "00100", "00100", "00100", "00100"],
-  Z: ["11111", "00001", "00010", "00100", "01000", "10000", "11111"],
-  "0": ["01110", "10001", "10011", "10101", "11001", "10001", "01110"],
-  "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
-  "2": ["01110", "10001", "00001", "00110", "01000", "10000", "11111"],
-  "3": ["11111", "00010", "00100", "00010", "00001", "10001", "01110"],
-  "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
-  "5": ["11111", "10000", "11110", "00001", "00001", "10001", "01110"],
-  "6": ["00110", "01000", "10000", "11110", "10001", "10001", "01110"],
-  "7": ["11111", "00001", "00010", "00100", "01000", "01000", "01000"],
-  "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
-  "9": ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
-  " ": ["00000", "00000", "00000", "00000", "00000", "00000", "00000"],
-  ".": ["00000", "00000", "00000", "00000", "00000", "01100", "01100"],
-  "-": ["00000", "00000", "00000", "01110", "00000", "00000", "00000"],
-  "/": ["00001", "00010", "00010", "00100", "01000", "01000", "10000"],
+  A: ["..###..", ".##.##.", "##...##", "##...##", "#######", "##...##", "##...##", "##...##", "##...##"],
+  B: ["######.", "##...##", "##...##", "######.", "##...##", "##...##", "##...##", "##...##", "######."],
+  C: ["..####.", ".##..##", "##.....", "##.....", "##.....", "##.....", "##.....", ".##..##", "..####."],
+  D: ["######.", "##...##", "##...##", "##...##", "##...##", "##...##", "##...##", "##...##", "######."],
+  E: ["#######", "##.....", "##.....", "#####..", "##.....", "##.....", "##.....", "##.....", "#######"],
+  F: ["#######", "##.....", "##.....", "#####..", "##.....", "##.....", "##.....", "##.....", "##....."],
+  G: ["..####.", ".##..##", "##.....", "##.....", "##..###", "##...##", "##...##", ".##..##", "..###.."],
+  H: ["##...##", "##...##", "##...##", "##...##", "#######", "##...##", "##...##", "##...##", "##...##"],
+  I: [".#####.", "...#...", "...#...", "...#...", "...#...", "...#...", "...#...", "...#...", ".#####."],
+  J: ["..####.", "....##.", "....##.", "....##.", "....##.", "....##.", "##..##.", "##..##.", ".####.."],
+  K: ["##...##", "##..##.", "##.##..", "####...", "##.##..", "##..##.", "##...##", "##...##", "##...##"],
+  L: ["##.....", "##.....", "##.....", "##.....", "##.....", "##.....", "##.....", "##.....", "#######"],
+  M: ["##...##", "###.###", "#######", "##.#.##", "##...##", "##...##", "##...##", "##...##", "##...##"],
+  N: ["##...##", "###..##", "####.##", "##.####", "##..###", "##...##", "##...##", "##...##", "##...##"],
+  O: ["..###..", ".##.##.", "##...##", "##...##", "##...##", "##...##", "##...##", ".##.##.", "..###.."],
+  P: ["######.", "##...##", "##...##", "##...##", "######.", "##.....", "##.....", "##.....", "##....."],
+  Q: ["..###..", ".##.##.", "##...##", "##...##", "##...##", "##...##", "##.#.##", ".##.##.", "..##.#."],
+  R: ["######.", "##...##", "##...##", "##...##", "######.", "##.##..", "##..##.", "##...##", "##...##"],
+  S: [".#####.", "##...##", "##.....", ".####..", "....##.", ".....##", "##...##", "##...##", ".####.."],
+  T: ["#######", "...#...", "...#...", "...#...", "...#...", "...#...", "...#...", "...#...", "...#..."],
+  U: ["##...##", "##...##", "##...##", "##...##", "##...##", "##...##", "##...##", ".##.##.", "..###.."],
+  V: ["##...##", "##...##", "##...##", "##...##", "##...##", "##...##", ".##.##.", ".##.##.", "..###.."],
+  W: ["##...##", "##...##", "##...##", "##...##", "##.#.##", "##.#.##", "#######", "###.###", "##...##"],
+  X: ["##...##", "##...##", ".##.##.", "..###..", "..###..", ".##.##.", "##...##", "##...##", "##...##"],
+  Y: ["##...##", "##...##", "##...##", ".##.##.", "..###..", "...#...", "...#...", "...#...", "...#..."],
+  Z: ["#######", ".....##", "....##.", "...##..", "..##...", ".##....", "##.....", "##.....", "#######"],
+  "0": ["..###..", ".##.##.", "##...##", "##...##", "##...##", "##...##", "##...##", ".##.##.", "..###.."],
+  "1": ["...#...", "..##...", ".###...", "...#...", "...#...", "...#...", "...#...", "...#...", ".#####."],
+  "2": ["..###..", ".##.##.", "##...##", ".....##", "....##.", "...##..", "..##...", ".##....", "#######"],
+  "3": ["..####.", ".##..##", ".....##", "....##.", "..###..", "....##.", ".....##", ".##..##", "..####."],
+  "4": ["....##.", "...##..", "..##...", ".##.##.", "##..##.", "#######", "....##.", "....##.", "....##."],
+  "5": ["#######", "##.....", "##.....", "######.", ".....##", ".....##", ".....##", "##...##", ".####.."],
+  "6": ["..####.", ".##....", "##.....", "#####..", "##...##", "##...##", "##...##", ".##.##.", "..###.."],
+  "7": ["#######", ".....##", "....##.", "...##..", "..##...", "..##...", "..##...", "..##...", "..##..."],
+  "8": ["..###..", ".##.##.", "##...##", ".##.##.", "..###..", ".##.##.", "##...##", ".##.##.", "..###.."],
+  "9": ["..###..", ".##.##.", "##...##", "##...##", ".####.#", ".....##", ".....##", ".##..##", "..###.."],
+  " ": [".......", ".......", ".......", ".......", ".......", ".......", ".......", ".......", "......."],
+  ".": [".......", ".......", ".......", ".......", ".......", ".......", ".......", "..##...", "..##..."],
+  "-": [".......", ".......", ".......", ".......", ".#####.", ".......", ".......", ".......", "......."],
+  "/": ["......#", ".....##", "....##.", "...##..", "..##...", ".##....", "##.....", "##.....", "#......"],
+  "·": [".......", ".......", ".......", "..##...", "..##...", ".......", ".......", ".......", "......."],
 };
 
 function textWidth(text: string, scale: number): number {
@@ -164,9 +238,9 @@ function drawText(text: string, x: number, y: number, scale: number, c: RGB, ali
   let sx = align === "center" ? x - Math.floor(textWidth(text, scale) / 2) : x;
   for (const ch of text) {
     const glyph = FONT[ch] ?? FONT[" "];
-    for (let r = 0; r < 7; r++) {
-      for (let col = 0; col < 5; col++) {
-        if (glyph[r][col] === "1") fillRect(sx + col * scale, y + r * scale, scale, scale, c);
+    for (let r = 0; r < 9; r++) {
+      for (let col = 0; col < 7; col++) {
+        if (glyph[r][col] === "#") fillRect(sx + col * scale, y + r * scale, scale, scale, c);
       }
     }
     sx += 6 * scale;
@@ -229,7 +303,7 @@ function encodePng(): Uint8Array {
 function drawCard(): void {
   fillRect(0, 0, W, H, PAPER);
 
-  // Double border: ink outer, gold inner, with gold diamonds at the corners.
+  // Double border: ink outer, gold inner, gold diamonds at the corners.
   fillRect(28, 28, 968, 3, INK);
   fillRect(28, 993, 968, 3, INK);
   fillRect(28, 28, 3, 968, INK);
@@ -243,31 +317,52 @@ function drawCard(): void {
   diamond(40, 984, 7, GOLD);
   diamond(984, 984, 7, GOLD);
 
-  // Header.
-  drawText("SYMPHONY", 512, 88, 4, INK, "center");
-  drawText("PRELUDE", 512, 128, 3, TEAL, "center");
-  hline(352, 672, 168, 2, GOLD);
-  diamond(512, 168, 7, GOLD);
+  // Header: small gold eyebrow, then the big title.
+  drawText("SYMPHONY · PRELUDE", 512, 66, 2, GOLD, "center");
+  drawText("YOUR MELODY", 512, 98, 7, INK, "center");
+  hline(352, 672, 182, 2, GOLD);
+  diamond(512, 182, 7, GOLD);
 
-  // Section title.
-  drawText("YOUR MELODY", 512, 196, 6, INK, "center");
+  // Melody name, then the Melody No. badge (deep teal pill, ivory text).
+  drawText(MELODY_NAME, 512, 200, 3, TEAL, "center");
+  const badgeText = "MELODY NO. " + MELODY_NO;
+  const badgeW = textWidth(badgeText, 3) + 60;
+  const badgeX = 512 - Math.floor(badgeW / 2);
+  fillRect(badgeX, 240, badgeW, 52, TEAL);
+  drawText(badgeText, 512, 253, 3, PAPER, "center");
 
-  // Melody No. badge: deep teal pill, ivory text, dead center.
-  fillRect(314, 264, 396, 58, TEAL);
-  drawText("MELODY NO. " + MELODY_NO, 512, 279, 4, PAPER, "center");
-
-  // Staff: five lines, 30 px apart, from x=110 to x=914.
-  const staffTop = 430;
-  const staffGap = 30;
-  const staffBottom = staffTop + 4 * staffGap; // 550
+  // Staff: five lines, 34 px apart, from x=100 to x=920. The staff sits
+  // low enough that the phrase slur clears both the badge above it and
+  // the highest notehead below it.
+  const staffTop = 392;
+  const staffGap = 34;
+  const staffBottom = staffTop + 4 * staffGap; // 528
   for (let i = 0; i < 5; i++) {
-    hline(110, 914, staffTop + i * staffGap, 3, STAFF);
+    hline(100, 920, staffTop + i * staffGap, 3, STAFF);
   }
-  const noteY = (step: number): number => staffBottom - step * (staffGap / 2);
-  const noteXs = [180, 278, 376, 474, 572, 670, 768, 866];
+  const noteY = (step: number): number => staffBottom - step * Math.floor(staffGap / 2);
+  const noteXs = [270, 358, 446, 534, 622, 710, 798, 886];
 
-  // Ledger lines for any note above the staff (step 10 = A5 needs one,
-  // step 12 = C6 would need two), drawn from the melody data, not hardcoded.
+  // Treble clef: a spiral winding inward around the G line (second line
+  // from the bottom), a long stem, a top hook and a curling tail.
+  const clefX = 140;
+  const gLineY = staffTop + 3 * staffGap; // 494
+  spiral(clefX, gLineY, 17, 25, 1.5, 4, INK);
+  vline(clefX, 364, 584, 4, INK);
+  ellipseOutline(clefX, 372, 10, 13, 3, INK, Math.PI, Math.PI * 2);
+  bezierQuad(clefX, 584, 105, 625, 158, 600, 4, INK);
+
+  // Time signature 4/4.
+  drawText("4", 198, 390, 3, INK, "center");
+  drawText("4", 198, 448, 3, INK, "center");
+
+  // Bar line after note 4, and the final light-heavy barline.
+  vline(578, staffTop, staffBottom, 2, STAFF);
+  vline(908, staffTop, staffBottom, 2, STAFF);
+  fillRect(915, staffTop, 5, staffBottom - staffTop, INK);
+
+  // Ledger lines for any note above the staff (step 10 = A5 needs one),
+  // drawn from the melody data, not hardcoded.
   for (let i = 0; i < MELODY.length; i++) {
     const step = MELODY[i].step;
     for (let ls = 10; ls <= step; ls += 2) {
@@ -275,41 +370,51 @@ function drawCard(): void {
     }
   }
 
-  // Stems down to one shared beam (eighth notes, beamed as a group).
-  const beamY = 562;
+  // Stems down to two slanted beams (four eighth notes each), following
+  // the phrase: the first beam rises with the notes, the second falls.
+  const stemX = (i: number): number => noteXs[i] - 15;
+  const beamYAt = (x: number, x1: number, y1: number, x2: number, y2: number): number =>
+    Math.round(y1 + ((y2 - y1) * (x - x1)) / (x2 - x1));
+  const beam1 = { x1: stemX(0), y1: 524, x2: stemX(3), y2: 460 };
+  const beam2 = { x1: stemX(4), y1: 452, x2: stemX(7), y2: 524 };
+  line(beam1.x1, beam1.y1, beam1.x2, beam1.y2, 9, INK);
+  line(beam2.x1, beam2.y1, beam2.x2, beam2.y2, 9, INK);
   for (let i = 0; i < MELODY.length; i++) {
-    const x = noteXs[i];
-    const y = noteY(MELODY[i].step);
-    vline(x - 14, y + 2, beamY, 4, INK);
+    const beam = i < 4 ? beam1 : beam2;
+    const by = beamYAt(stemX(i), beam.x1, beam.y1, beam.x2, beam.y2);
+    vline(stemX(i), noteY(MELODY[i].step) + 2, by, 4, INK);
   }
-  fillRect(noteXs[0] - 14, beamY, noteXs[MELODY.length - 1] - 14 - (noteXs[0] - 14) + 4, 11, INK);
 
-  // Noteheads: tilted filled ellipses.
+  // Noteheads: tilted filled ellipses; the climax note (A5) in deep gold.
   for (let i = 0; i < MELODY.length; i++) {
-    fillEllipse(noteXs[i], noteY(MELODY[i].step), 17, 12, -0.32, INK);
+    fillEllipse(noteXs[i], noteY(MELODY[i].step), 18, 12, -0.32, i === PEAK_INDEX ? GOLD_DEEP : INK);
   }
 
-  // Note names under each note, then the key label.
+  // Phrase slur: one smooth arc over the whole phrase, peaking above the
+  // climax note — the melody's rise and fall, drawn as a single gesture.
+  bezierQuad(262, 352, 578, 306, 894, 352, 3, INK);
+
+  // Note names under each note, then the key and expression label.
   for (let i = 0; i < MELODY.length; i++) {
-    drawText(MELODY[i].name, noteXs[i], 600, 3, INK, "center");
+    drawText(MELODY[i].name, noteXs[i], 560, 2, INK, "center");
   }
-  drawText("TREBLE - C MAJOR", 512, 648, 2, MUTED, "center");
+  drawText("C MAJOR · CANTABILE", 512, 592, 2, MUTED, "center");
 
-  // Piano strip: two white-key octaves C4..C6, melody pitches in teal.
-  drawText("ON THE KEYS", 512, 690, 2, MUTED, "center");
-  const keysX = 182;
-  const keysY = 720;
-  const keyW = 44;
-  const keyH = 110;
+  // Piano strip: two white-key octaves C4..C6, melody pitches in gold.
+  drawText("ON THE KEYS", 512, 640, 2, MUTED, "center");
+  const keysX = 132;
+  const keysY = 666;
+  const keyW = 50;
+  const keyH = 112;
   const whiteCount = 15; // C4 D4 E4 F4 G4 A4 B4 C5 D5 E5 F5 G5 A5 B5 C6
   const melodyWhite = new Set([7, 8, 9, 11, 12]); // C5 D5 E5 G5 A5
   const whiteNames = ["C4", "D4", "E4", "F4", "G4", "A4", "B4", "C5", "D5", "E5", "F5", "G5", "A5", "B5", "C6"];
   for (let i = 0; i < whiteCount; i++) {
     const x = keysX + i * keyW;
-    fillRect(x, keysY, keyW, keyH, melodyWhite.has(i) ? TEAL : PAPER);
+    fillRect(x, keysY, keyW, keyH, melodyWhite.has(i) ? GOLD : PAPER);
     fillRect(x, keysY, 1, keyH, STAFF);
     if (melodyWhite.has(i)) {
-      drawText(whiteNames[i], x + keyW / 2, keysY + keyH - 30, 2, PAPER, "center");
+      drawText(whiteNames[i], x + Math.floor(keyW / 2), keysY + keyH - 28, 2, INK, "center");
     }
   }
   fillRect(keysX + whiteCount * keyW, keysY, 1, keyH, STAFF);
@@ -318,12 +423,24 @@ function drawCard(): void {
   const blackAfter = [0, 1, 3, 4, 5, 7, 8, 10, 11, 12];
   for (const i of blackAfter) {
     const x = keysX + (i + 1) * keyW - 13;
-    fillRect(x, keysY, 26, 64, INK);
+    fillRect(x, keysY, 26, 62, INK);
   }
+  // Piano frame and octave labels.
+  hline(keysX, keysX + whiteCount * keyW, keysY, 2, INK);
+  vline(keysX, keysY, keysY + keyH, 2, INK);
+  vline(keysX + whiteCount * keyW, keysY, keysY + keyH, 2, INK);
+  drawText("C4", keysX + Math.floor(keyW / 2), 788, 2, MUTED, "center");
+  drawText("C6", keysX + whiteCount * keyW - Math.floor(keyW / 2), 788, 2, MUTED, "center");
 
   // Footer.
-  hline(392, 632, 880, 2, GOLD);
-  drawText("SYMPHONY-OPUS.PAGES.DEV", 512, 900, 2, MUTED, "center");
+  hline(392, 632, 840, 2, GOLD);
+  diamond(512, 840, 6, GOLD);
+  drawText("SYMPHONY-OPUS.PAGES.DEV", 512, 860, 2, MUTED, "center");
+
+  // Small closing ornament near the bottom.
+  hline(452, 500, 920, 2, GOLD);
+  hline(524, 572, 920, 2, GOLD);
+  diamond(512, 920, 6, GOLD);
 }
 
 function main(): void {
